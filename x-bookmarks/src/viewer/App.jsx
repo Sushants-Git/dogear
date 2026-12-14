@@ -1,13 +1,17 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { TopBar } from '../components/TopBar.jsx'
 import { Feed } from '../components/Feed.jsx'
-import { MediaBoard } from '../components/MediaBoard.jsx'
+import { MediaBoard, tilesOf } from '../components/MediaBoard.jsx'
+import { PickBar } from '../components/PickBar.jsx'
+import { neighbour, reveal } from '../lib/spatialNav.js'
+import { copyImages, downloadImages } from '../lib/imageActions.js'
+import { Lightbox } from '../components/Lightbox.jsx'
 import { Welcome } from '../components/Welcome.jsx'
 import { importRows, loadRows, onRowsChanged, removeRow, rowsFrom } from '../lib/store.js'
-import { index, search, stats } from '../lib/search.js'
+import { index, search, topAuthors } from '../lib/search.js'
 import { exportRows } from '../lib/export.js'
 import {
-  askPreviewAccess, dropPreviewAccess, hasPreviewAccess, openUrl, scrapeNow, scrapeStatus,
+  copyText, askPreviewAccess, dropPreviewAccess, hasPreviewAccess, openUrl, scrapeNow, scrapeStatus,
 } from '../lib/browser.js'
 
 /** One beat behind the field, so a fast typist causes one search and not eleven. */
@@ -23,8 +27,20 @@ function useDebounced(value, ms = 120) {
 export function App() {
   const [rows, setRows] = useState(null)
   const [query, setQuery] = useState('')
-  const [sort, setSort] = useState('relevance')
-  const [activeId, setActiveId] = useState(null)
+  // The sort you clicked, or null for the default: best match while searching,
+  // bookmark order otherwise. Picking Match and then clearing the search falls back to
+  // bookmark order too, since there is nothing left to match.
+  const [pickedSort, setPickedSort] = useState(null)
+  // { items: [{ row, media }], at } while an image is open large.
+  const [lightbox, setLightbox] = useState(null)
+  // The selected card's id, or in the board the selected tile's `<post id>:<n>`.
+  const [activeKey, setActiveKey] = useState(null)
+  // The selection ring only shows while you are driving with the keys: with a mouse
+  // you can see where you are, and a ring that follows clicks just looks stuck on.
+  const [keyboard, setKeyboard] = useState(false)
+  // Tiles picked on the board, kept across searches so a board can be gathered from
+  // several of them.
+  const [picked, setPicked] = useState(() => new Set())
   const [previews, setPreviews] = useState(false)
   const [scraping, setScraping] = useState(null)
   const [dragging, setDragging] = useState(false)
@@ -35,6 +51,20 @@ export function App() {
   useEffect(() => {
     localStorage.setItem('xbe_view', view)
   }, [view])
+
+  // A reload starts at the top. Chrome would otherwise restore the old scroll offset
+  // into a page that is still drawing its first screenful, and land somewhere random.
+  useEffect(() => {
+    history.scrollRestoration = 'manual'
+    window.scrollTo(0, 0)
+  }, [])
+
+  useEffect(() => {
+    const mouse = () => setKeyboard(false)
+    // pointerdown, not mousedown: picking on the board cancels the mouse events.
+    window.addEventListener('pointerdown', mouse)
+    return () => window.removeEventListener('pointerdown', mouse)
+  }, [])
 
   const searchRef = useRef(null)
   const fileRef = useRef(null)
@@ -76,31 +106,78 @@ export function App() {
   }, [])
 
   const entries = useMemo(() => index(rows ?? []), [rows])
+  const searching = debounced.trim().length > 0
+  const sort =
+    pickedSort === 'relevance' && !searching ? 'saved' : pickedSort ?? (searching ? 'relevance' : 'saved')
   const { results, terms, total } = useMemo(
     () => search(entries, { query: debounced, sort, media: view === 'media' }),
     [entries, debounced, sort, view]
   )
   const resetKey = `${view}|${sort}|${debounced}`
-  const summary = useMemo(() => stats(rows ?? []), [rows])
-  const active = useMemo(() => results.find((r) => r.id === activeId) ?? null, [results, activeId])
-  const searching = debounced.trim().length > 0
+  // In the board, count what the board would show for each handle.
+  const authors = useMemo(
+    () => topAuthors(view === 'media' ? (rows ?? []).filter((r) => r.media.length) : rows ?? []),
+    [rows, view]
+  )
+  const activeRowId = activeKey?.split(':')[0] ?? null
+  const active = useMemo(() => results.find((r) => r.id === activeRowId) ?? null, [results, activeRowId])
 
   // Whatever is on top is what you meant to be looking at, so the selection follows the
   // results rather than stranding you on a row no longer in them.
   useEffect(() => {
-    if (results.length === 0) setActiveId(null)
-    else if (!results.some((r) => r.id === activeId)) setActiveId(results[0].id)
-  }, [results, activeId])
+    const fits = active && (view === 'media') === activeKey.includes(':')
+    if (results.length === 0) setActiveKey(null)
+    else if (!fits) setActiveKey(view === 'media' ? `${results[0].id}:0` : results[0].id)
+  }, [results, active, activeKey, view])
 
-  const step = useCallback(
-    (delta) => {
-      if (!results.length) return
-      const at = results.findIndex((r) => r.id === activeId)
-      const next = Math.min(results.length - 1, Math.max(0, (at === -1 ? 0 : at) + delta))
-      setActiveId(results[next].id)
+  const move = useCallback(
+    (dir) => {
+      setKeyboard(true)
+      // A button clicked a moment ago would otherwise keep focus and grow a focus ring.
+      if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur()
+      const next = neighbour(activeKey, dir)
+      if (!next) return
+      setActiveKey(next)
+      reveal(next)
     },
-    [results, activeId]
+    [activeKey]
   )
+
+  const rowsById = useMemo(() => new Map((rows ?? []).map((r) => [r.id, r])), [rows])
+  const pickedTiles = useMemo(
+    () =>
+      [...picked]
+        .map((key) => {
+          const [id, n] = key.split(':')
+          const row = rowsById.get(id)
+          const media = row?.media[Number(n)]
+          return media ? { key, row, media, index: Number(n) } : null
+        })
+        .filter(Boolean),
+    [picked, rowsById]
+  )
+
+  // Pick, unpick (`on` false) or toggle (`on` left out) a set of tiles.
+  const pick = useCallback((keys, on) => {
+    setPicked((prev) => {
+      const next = new Set(prev)
+      for (const key of keys) {
+        if (on ?? !next.has(key)) next.add(key)
+        else next.delete(key)
+      }
+      return next
+    })
+  }, [])
+
+  const enlargeActive = useCallback(() => {
+    if (!active?.media.length) return
+    if (view === 'media') {
+      const items = tilesOf(results)
+      setLightbox({ items, at: items.findIndex((t) => t.key === activeKey) })
+    } else {
+      setLightbox({ items: active.media.map((media) => ({ row: active, media })), at: 0 })
+    }
+  }, [active, activeKey, results, view])
 
   /* ------------------------------------------------------------- previews */
 
@@ -161,16 +238,34 @@ export function App() {
   /* ----------------------------------------------------------- shortcuts */
 
   useEffect(() => {
+    const DIRS = { ArrowDown: 'down', ArrowUp: 'up', ArrowLeft: 'left', ArrowRight: 'right' }
     const onKey = (event) => {
+      if (lightbox) return // it has its own keys
       const typing = event.target === searchRef.current
-      if (event.key === 'ArrowDown') {
+      const plain = !event.metaKey && !event.ctrlKey && !event.altKey
+      if (DIRS[event.key] && plain) {
+        // In the search field ← → move the caret; ↑ ↓ still walk the results.
+        if (typing && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) return
         event.preventDefault()
-        step(1)
-      } else if (event.key === 'ArrowUp') {
-        event.preventDefault()
-        step(-1)
+        move(DIRS[event.key])
       } else if (event.key === 'Enter' && active) {
+        // On the board the thing you are on is a picture, so Enter looks at it.
+        if (view === 'media') enlargeActive()
+        else openUrl(active.url)
+      } else if (event.key === 'o' && !typing && active) {
         openUrl(active.url)
+      } else if (event.key === ' ' && !typing) {
+        event.preventDefault()
+        enlargeActive()
+      } else if (event.key === 'x' && !typing && view === 'media' && activeKey) {
+        pick([activeKey])
+      } else if (event.key === 'a' && (event.metaKey || event.ctrlKey) && !typing && view === 'media') {
+        // Everything drawn so far, which is everything you have scrolled past.
+        event.preventDefault()
+        pick([...document.querySelectorAll('.tile[data-nav]')].map((el) => el.dataset.nav), true)
+      } else if (event.key === 'Escape' && !typing) {
+        if (picked.size) setPicked(new Set())
+        else setKeyboard(false)
       } else if ((event.key === '/' || (event.key === 'f' && (event.metaKey || event.ctrlKey))) && !typing) {
         event.preventDefault()
         searchRef.current?.focus()
@@ -178,7 +273,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [active, step])
+  }, [active, activeKey, move, lightbox, enlargeActive, pick, picked, view])
 
   const onExport = useCallback(() => {
     if (!rows?.length) return flash('Nothing to export yet.')
@@ -194,7 +289,7 @@ export function App() {
       // search changed what is on screen; maddening when you deleted one card out
       // of a thousand and lost your place.
       const at = results.findIndex((r) => r.id === id)
-      if (at !== -1) setActiveId(results[at + 1]?.id ?? results[at - 1]?.id ?? null)
+      if (at !== -1) setActiveKey(results[at + 1]?.id ?? results[at - 1]?.id ?? null)
 
       await removeRow(id)
       setRows(await loadRows())
@@ -229,17 +324,17 @@ export function App() {
   }
 
   return (
-    <div className={`shell${dragging ? ' is-dragging' : ''}`}>
+    <div className={`shell${dragging ? ' is-dragging' : ''}${keyboard ? ' is-keyboard' : ''}`}>
       <TopBar
         query={query}
         onQuery={setQuery}
         sort={sort}
-        onSort={setSort}
+        onSort={setPickedSort}
         view={view}
         onView={setView}
         total={total}
         searching={searching}
-        authors={summary.authors}
+        authors={authors}
         scraping={scraping}
         previews={previews}
         onTogglePreviews={togglePreviews}
@@ -249,20 +344,51 @@ export function App() {
         searchRef={searchRef}
       />
       {view === 'media' ? (
-        <MediaBoard results={results} activeId={activeId} onSelect={setActiveId} resetKey={resetKey} />
+        <MediaBoard
+          results={results}
+          activeKey={activeKey}
+          picked={picked}
+          onSelect={setActiveKey}
+          onEnlarge={setLightbox}
+          onPick={pick}
+          resetKey={resetKey}
+        />
       ) : (
         <Feed
           results={results}
           terms={terms}
-          activeId={activeId}
+          activeKey={activeKey}
           previews={previews}
-          onSelect={setActiveId}
+          onSelect={setActiveKey}
           onRemove={onRemove}
+          onEnlarge={setLightbox}
           resetKey={resetKey}
         />
       )}
+      {lightbox && (
+        <Lightbox items={lightbox.items} start={lightbox.at} onClose={() => setLightbox(null)} onNotice={flash} />
+      )}
+      {view === 'media' && pickedTiles.length > 0 && !lightbox && (
+        <PickBar
+          tiles={pickedTiles}
+          onClear={() => setPicked(new Set())}
+          onCopy={() =>
+            copyImages(pickedTiles.map((t) => (t.media.type === 'photo' ? t.media.url : t.row.url)))
+          }
+          onDownload={() => {
+            const photos = pickedTiles.filter((t) => t.media.type === 'photo')
+            if (photos.length < pickedTiles.length) flash('Videos are skipped; saving the photos.')
+            return downloadImages(photos)
+          }}
+          onCopyColour={(text) => copyText(text)}
+        />
+      )}
       {picker}
-      {notice && <div className="notice">{notice}</div>}
+      {notice && (
+        <div className={`notice${view === 'media' && pickedTiles.length && !lightbox ? ' is-raised' : ''}`}>
+          {notice}
+        </div>
+      )}
     </div>
   )
 }

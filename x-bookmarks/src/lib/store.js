@@ -105,8 +105,6 @@ export async function importRows(rows) {
   return { added, updated, skipped }
 }
 
-export const clearAll = () => chrome.storage.local.remove(KEY)
-
 /** JSON from an export is an array; tolerate the id-keyed object too. */
 export function rowsFrom(parsed) {
   if (Array.isArray(parsed)) return parsed

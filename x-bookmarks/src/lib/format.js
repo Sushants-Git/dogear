@@ -10,13 +10,6 @@ export function shortDate(ts) {
   return d.toLocaleDateString(undefined, thisYear ? MONTH : MONTH_YEAR)
 }
 
-export function fullDate(ts) {
-  if (!ts) return 'Unknown date'
-  return new Date(ts).toLocaleString(undefined, {
-    year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit',
-  })
-}
-
 export function compactNumber(n) {
   if (n === null || n === undefined) return null
   if (n < 1000) return String(n)
@@ -57,20 +50,4 @@ export function splitOnTerms(text, terms) {
   }
   if (last < text.length) parts.push({ text: text.slice(last), hit: false })
   return parts
-}
-
-/** The first run of text around a match, so a long post shows the relevant part. */
-export function snippet(text, terms, length = 180) {
-  const clean = stripTrailingLinks(text).replace(/\s+/g, ' ')
-  if (!terms?.length || clean.length <= length) return clean.slice(0, length)
-
-  const lower = clean.toLowerCase()
-  let at = -1
-  for (const term of terms) {
-    const i = lower.indexOf(term.toLowerCase())
-    if (i !== -1 && (at === -1 || i < at)) at = i
-  }
-  if (at <= 60) return clean.slice(0, length)
-  const start = at - 40
-  return `…${clean.slice(start, start + length)}`
 }

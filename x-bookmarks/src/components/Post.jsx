@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { Highlighted } from './Highlighted.jsx'
+import { CachedImg, CachedVideo } from './CachedImg.jsx'
 import { LinkCard } from './LinkCard.jsx'
 import {
   ExternalIcon, CopyIcon, TrashIcon, QuoteIcon,
@@ -19,7 +20,8 @@ function Metric({ icon: Glyph, value, label }) {
   )
 }
 
-function Media({ media }) {
+function Media({ row, onEnlarge }) {
+  const { media } = row
   // Loaded straight from X's CDN, and plenty of it is gone by the time you read this.
   // A dead image should leave nothing behind rather than a broken-image placeholder,
   // so each one drops itself and the frame disappears once they all have.
@@ -33,11 +35,18 @@ function Media({ media }) {
     <div className={`media media-${Math.min(alive.length, 4)}`}>
       {media.map((m, i) =>
         dead.has(i) ? null : m.type === 'photo' ? (
-          <img key={i} src={m.url} alt={m.alt || ''} loading="lazy" decoding="async" onError={() => kill(i)} />
+          <CachedImg
+            key={i}
+            src={m.url}
+            alt={m.alt || ''}
+            className="media-zoom"
+            onClick={() => onEnlarge({ items: media.map((x) => ({ row, media: x })), at: i })}
+            onError={() => kill(i)}
+          />
         ) : (
           // With a poster there is nothing to gain from fetching the file before you
           // press play; dozens of videos each pulling metadata was a stutter of its own.
-          <video
+          <CachedVideo
             key={i}
             src={m.url}
             poster={m.poster || undefined}
@@ -97,26 +106,24 @@ function Avatar({ row }) {
   }
 
   return (
-    <img
+    <CachedImg
       className="card-avatar"
       src={row.avatar}
-      alt=""
       width={40}
       height={40}
-      loading="lazy"
-      decoding="async"
       onError={() => setDead(true)}
     />
   )
 }
 
 /** The card is the viewer: a bookmark is short enough to read where it sits. */
-function PostInner({ row, terms, active, previews, onSelect, onRemove, cardRef }) {
+function PostInner({ row, order, terms, active, previews, onSelect, onRemove, onEnlarge }) {
   const open = () => openUrl(row.url)
 
   return (
     <article
-      ref={cardRef}
+      data-nav={row.id}
+      data-order={order}
       className={`card${active ? ' is-active' : ''}`}
       onMouseDown={() => onSelect(row.id)}
     >
@@ -136,6 +143,20 @@ function PostInner({ row, terms, active, previews, onSelect, onRemove, cardRef }
           </span>
         </button>
 
+        <span className="card-tools">
+          <button type="button" className="tool" title="Copy link — ⌘⇧C" onClick={() => copyText(row.url)}>
+            <CopyIcon size={14} />
+          </button>
+          <button
+            type="button"
+            className="tool tool-danger"
+            title="Remove from this library — the bookmark on X is untouched"
+            onClick={() => onRemove(row.id)}
+          >
+            <TrashIcon size={14} />
+          </button>
+        </span>
+
         {/* The date is the permalink — the most obvious thing on a post to click when
             what you want is the post itself. */}
         <button type="button" className="card-date" onClick={open} title={row.url}>
@@ -145,7 +166,7 @@ function PostInner({ row, terms, active, previews, onSelect, onRemove, cardRef }
 
       <Body text={row.text} terms={terms} />
 
-      <Media media={row.media} />
+      <Media row={row} onEnlarge={onEnlarge} />
 
       {row.links.map((link) => (
         <LinkCard key={link} url={link} previews={previews} />
@@ -166,25 +187,12 @@ function PostInner({ row, terms, active, previews, onSelect, onRemove, cardRef }
           <Metric icon={BookmarkIcon} value={row.bookmarks} label="bookmarks" />
         </span>
 
-        <span className="card-tools">
-          <button type="button" className="tool" title="Copy link — ⌘⇧C" onClick={() => copyText(row.url)}>
-            <CopyIcon size={14} />
-          </button>
-          <button
-            type="button"
-            className="tool tool-danger"
-            title="Remove from this library — the bookmark on X is untouched"
-            onClick={() => onRemove(row.id)}
-          >
-            <TrashIcon size={14} />
-          </button>
-          {/* Always visible, and worded: getting back to the post is the whole point
-              of having kept it. */}
-          <button type="button" className="card-open" onClick={open} title={row.url}>
-            Open on X
-            <ExternalIcon size={13} />
-          </button>
-        </span>
+        {/* Always visible, and worded: getting back to the post is the whole point
+            of having kept it. */}
+        <button type="button" className="card-open" onClick={open} title={row.url}>
+          Open on X
+          <ExternalIcon size={13} />
+        </button>
       </footer>
     </article>
   )

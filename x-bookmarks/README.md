@@ -49,8 +49,16 @@ kept it.
 | `min:500` | at least that many likes |
 
 Terms must all match; *where* they matched sets the ranking, so a post **by** `@swyx`
-outranks one that merely mentions them. Sort with **Best / Saved / New / Old / Top** — with
-no search terms there is nothing to be relevant to, so Best falls back to newest.
+outranks one that merely mentions them.
+
+Sorting:
+
+| | |
+|---|---|
+| **Match** | best match first; shown only while you search, and picked for you when you start |
+| **Saved** | the order you bookmarked them, latest first; the default |
+| **Newest** | when the post was written, newest first |
+| **Top** | most liked first |
 
 *Saved* is the order they sit in on x.com, most recently bookmarked first, which is not
 the same as most recently posted. Nothing on a post records when you bookmarked it; the
@@ -61,7 +69,25 @@ newest post first — one more scrape fills them in.
 The author chips are the filter UI: clicking one writes `from:` into the query, so
 there is one place to narrow the feed rather than two.
 
-⌘F or `/` searches, ↑↓ walk the cards, ⏎ opens the selected one on X.
+Keys: ⌘F or `/` searches. ←→ go back and forward through everything in order; ↑↓ go
+up and down the column. ⏎ opens the post on X (on the Media board, it opens the image
+large); `o` always opens the post. Space shows a post's images large. The selection only
+shows while you use the keys.
+
+**Posts / Media** switches between cards and a board of every photo and video in the
+results. Search and sort still apply. Click an image to see it large: ←→ step through,
+Esc, ⏎ or Space close, ⌘C copies the image, and the swatches underneath are its colours
+(click one to copy its hex, or copy them all).
+
+To pick several images, drag a box over them from anywhere on the board (hold it at the
+top or bottom edge and the page scrolls). Or click a tile's circle, or ⌘-click, and drag
+on from there; Shift-click picks a whole run, ⌘A picks everything loaded, `x` picks the
+selected tile, and once anything is picked a plain click picks too. A click on empty
+space, or Esc, clears. The bar that appears copies them (they paste as images into Docs,
+Notion and Figma), downloads them, and shows their shared palette.
+
+Images you have seen are kept in the extension's own cache, so scrolling back costs no
+network, and an image X later takes down still shows. Videos stream from X each time.
 
 ## Layout
 
