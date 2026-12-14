@@ -1,12 +1,13 @@
 import { memo } from 'react'
 import { SearchIcon, CloseIcon, ImportIcon, DownloadIcon, MediaIcon, RefreshIcon } from './Icons.jsx'
 
+// Match only means something with a query, so it only shows up with one — last, so
+// its arrival does not shove the others sideways.
 const SORTS = [
-  { id: 'relevance', label: 'Best' },
-  { id: 'saved', label: 'Saved' },
-  { id: 'newest', label: 'New' },
-  { id: 'oldest', label: 'Old' },
-  { id: 'likes', label: 'Top' },
+  { id: 'saved', label: 'Saved', title: 'The order you bookmarked them' },
+  { id: 'newest', label: 'Newest', title: 'Newest posts first' },
+  { id: 'likes', label: 'Top', title: 'Most liked first' },
+  { id: 'relevance', label: 'Match', title: 'Best match for your search', searchOnly: true },
 ]
 
 const VIEWS = [
@@ -49,7 +50,7 @@ function TopBarInner({
                 type="button"
                 className={`segment${view === v.id ? ' is-on' : ''}`}
                 onClick={() => onView(v.id)}
-                title={v.title}
+                data-tip={v.title}
               >
                 {v.label}
               </button>
@@ -59,12 +60,13 @@ function TopBarInner({
           <span className="top-sep" aria-hidden="true" />
 
           <div className="segmented">
-            {SORTS.map((s) => (
+            {SORTS.filter((s) => searching || !s.searchOnly).map((s) => (
               <button
                 key={s.id}
                 type="button"
                 className={`segment${sort === s.id ? ' is-on' : ''}`}
                 onClick={() => onSort(s.id)}
+                data-tip={s.title}
               >
                 {s.label}
               </button>
@@ -88,25 +90,27 @@ function TopBarInner({
               type="button"
               className={`icon-btn${previews ? ' is-on' : ''}`}
               onClick={onTogglePreviews}
-              title={previews ? 'Link previews on' : 'Turn on link previews'}
+              aria-label="Link previews"
+              data-tip={previews ? 'Link previews: on' : 'Link previews: off'}
             >
               <MediaIcon size={15} />
             </button>
-            <button type="button" className="icon-btn" onClick={onScrape} title="Scrape bookmarks now">
+            <button type="button" className="icon-btn" onClick={onScrape} aria-label="Scrape" data-tip="Scrape new bookmarks from X">
               <RefreshIcon size={15} />
             </button>
-            <button type="button" className="icon-btn" onClick={onImport} title="Import a JSON export">
+            <button type="button" className="icon-btn" onClick={onImport} aria-label="Import" data-tip="Import a JSON file">
               <ImportIcon size={15} />
             </button>
-            <button type="button" className="icon-btn" onClick={onExport} title="Export">
+            <button type="button" className="icon-btn" onClick={onExport} aria-label="Export" data-tip="Export as JSON">
               <DownloadIcon size={15} />
             </button>
           </span>
         </div>
 
         {/* The handles are the filter UI: one click writes `from:` into the query, so
-            every way of narrowing the feed lives in the same one field. */}
-        {!searching && authors.length > 0 && (
+            every way of narrowing the feed lives in the same one field. Always shown,
+            so the header keeps its height as you type. */}
+        {authors.length > 0 && (
           <div className="chips">
             {authors.slice(0, 14).map((a) => (
               <button

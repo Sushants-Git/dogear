@@ -2,6 +2,10 @@
 * { box-sizing: border-box; }
 
 html, body { margin: 0; }
+/* The scrollbar's room is kept even when nothing scrolls, so opening the image viewer
+   (which stops the page scrolling) or a search with no results does not slide the
+   whole page sideways. */
+html { scrollbar-gutter: stable; }
 #root { min-height: 100vh; }
 
 body {
@@ -196,17 +200,17 @@ code { font-family: var(--font-mono); font-size: 0.86em; }
 /* ── feed ────────────────────────────────────────────────────────── */
 .feed { flex: 1; }
 
-/* Cards, laid out in as many columns as the window has room for. Row-major order, so
-   reading left-to-right and top-to-bottom is still the ranked order. */
+/* Cards in as many columns as the window has room for, each card placed in the
+   shortest column (Feed.jsx), so a short card leaves no hole beside a long one. */
 .feed-inner {
   max-width: var(--grid);
   margin: 0 auto;
   padding: 16px var(--gutter) 80px;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
-  align-items: start;
+  display: flex;
+  align-items: flex-start;
   gap: 14px;
 }
+.feed-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 
 .feed-empty {
   max-width: var(--column);
@@ -231,12 +235,13 @@ code { font-family: var(--font-mono); font-size: 0.86em; }
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 .card:hover { border-color: var(--border-strong); }
-/* The selected card is outlined rather than filled, so nothing inside it changes
-   colour as you arrow through the grid. */
-.card.is-active {
-  border-color: var(--text);
-  box-shadow: 0 0 0 1px var(--text);
+/* The selected card only shows while you are using the keys (`.is-keyboard`), and
+   lifts rather than wearing a heavy outline. */
+.is-keyboard .card.is-active {
+  border-color: var(--text-2);
+  box-shadow: 0 0 0 3px rgb(23 23 23 / 0.1), 0 10px 28px -12px rgb(0 0 0 / 0.2);
 }
+.card, .tile { scroll-margin: 16px; }
 
 .card-head {
   display: flex;
@@ -376,12 +381,57 @@ mark {
   height: 100%;
   object-fit: cover;
 }
-.tile.is-active { box-shadow: 0 0 0 2px var(--page), 0 0 0 4px var(--text); }
+.is-keyboard .tile.is-active { outline: 2px solid var(--text); outline-offset: 3px; }
+
+/* Picked for copying: an inset ring and a filled check, nothing that changes size. */
+.tile.is-picked::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 3px var(--text);
+  pointer-events: none;
+}
+.tile-check {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: transparent;
+  background: rgb(0 0 0 / 0.25);
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.9);
+  opacity: 0;
+  transition: opacity 120ms ease, background 120ms ease;
+}
+.tile:hover .tile-check, .board.is-picking .tile-check, .is-keyboard .tile.is-active .tile-check { opacity: 1; }
+.tile-check { cursor: pointer; }
+.tile-check:hover { color: rgb(255 255 255 / 0.8); }
+.tile img { -webkit-user-drag: none; }
+.board.is-picking .tile { cursor: pointer; }
+
+/* The selection box, drawn in page coordinates by MediaBoard's boardDown. */
+.marquee {
+  position: absolute;
+  z-index: 30;
+  border: 1px solid rgb(23 23 23 / 0.55);
+  background: rgb(23 23 23 / 0.08);
+  border-radius: 3px;
+  pointer-events: none;
+}
+.is-marquee, .is-marquee * { cursor: crosshair !important; }
+/* While sweeping, captions and hover playback stay out of the way. */
+.is-marquee .tile-caption { opacity: 0 !important; }
+.tile.is-picked .tile-check { color: #fff; background: var(--text); box-shadow: inset 0 0 0 1.5px #fff; }
 
 .tile-badge {
   position: absolute;
   top: 8px;
-  left: 8px;
+  right: 8px;
   display: grid;
   place-items: center;
   width: 22px;
@@ -405,7 +455,7 @@ mark {
   opacity: 0;
   transition: opacity 120ms ease;
 }
-.tile:hover .tile-caption, .tile.is-active .tile-caption { opacity: 1; }
+.tile:hover .tile-caption, .is-keyboard .tile.is-active .tile-caption { opacity: 1; }
 .tile-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile-open {
   margin-left: auto;
@@ -422,10 +472,192 @@ mark {
 .tile-open:hover { background: #fff; }
 
 .feed-sentinel { height: 1px; }
+.media-zoom { cursor: zoom-in; }
+
+/* ── lightbox ────────────────────────────────────────────────────── */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 48px 24px 20px;
+  background: rgb(0 0 0 / 0.88);
+  cursor: zoom-out;
+  animation: lightbox-in 120ms ease-out;
+}
+.lightbox-stage {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  display: grid;
+  grid-template: 100% / 100%;
+}
+/* Every layer fills the same box and letterboxes itself, so the thumbnail and the
+   sharp copy line up exactly and swapping them moves nothing. */
+.lightbox-stage img, .lightbox-stage video {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  -webkit-user-drag: none;
+}
+.lightbox-stage img { pointer-events: none; }
+.lightbox-stage img.is-loading { opacity: 0; }
+.lightbox-stage img.is-sharp { opacity: 1; transition: opacity 160ms ease; }
+.lightbox-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(760px, 100%);
+  font-size: 12.5px;
+  color: rgb(255 255 255 / 0.75);
+  cursor: default;
+}
+.lightbox-line { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.lightbox-who { flex: none; }
+.lightbox-who strong { color: #fff; font-weight: 600; }
+.lightbox-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lightbox-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.lightbox-count { flex: none; margin-right: 4px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.lightbox-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #fff;
+  background: rgb(255 255 255 / 0.12);
+  border-radius: var(--r-pill);
+  white-space: nowrap;
+  transition: background 120ms ease;
+}
+.lightbox-btn:hover { background: rgb(255 255 255 / 0.22); }
+.lightbox-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: rgb(255 255 255 / 0.12);
+}
+.lightbox-close:hover { background: rgb(255 255 255 / 0.22); }
+@keyframes lightbox-in { from { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
   .tile-caption { transition: none; }
+  .lightbox { animation: none; }
+  .pickbar { animation: none; }
+  [data-tip]::after, .swatch { transition: none; }
 }
+
+/* ── palette ─────────────────────────────────────────────────────── */
+.palette { display: inline-flex; align-items: center; gap: 4px; }
+.swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--r-sm);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2), inset 0 0 0 1px rgb(0 0 0 / 0.08);
+  transition: transform 120ms ease;
+}
+.swatch:hover { transform: translateY(-2px); }
+.swatch.is-copied { display: grid; place-items: center; color: #fff; mix-blend-mode: normal; }
+.swatch.is-copied svg { filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.8)); }
+.swatch-blank { background: rgb(255 255 255 / 0.12); }
+.palette-all {
+  margin-left: 4px;
+  font-size: 11.5px;
+  color: inherit;
+  opacity: 0.8;
+}
+.palette-all:hover { opacity: 1; text-decoration: underline; text-underline-offset: 2px; }
+
+/* ── pick bar ────────────────────────────────────────────────────── */
+.pickbar {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  z-index: 20;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  font-size: 12.5px;
+  color: #fff;
+  background: var(--text);
+  border-radius: var(--r-pill);
+  box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.35);
+  animation: rise 160ms ease-out;
+}
+.pickbar-count { font-family: var(--font-mono); font-size: 11.5px; white-space: nowrap; }
+.pickbar-actions { display: flex; align-items: center; gap: 4px; }
+.pickbar .palette { padding: 0 2px; }
+.pickbar .palette-all { margin-right: 4px; }
+.pickbar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 84px; /* "Copy" → "Copied" without the bar changing width */
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
+  font-weight: 500;
+  background: rgb(255 255 255 / 0.12);
+  border-radius: var(--r-pill);
+  transition: background 120ms ease;
+}
+.pickbar-btn:hover, .pickbar-close:hover { background: rgb(255 255 255 / 0.24); }
+.pickbar-close { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; }
+
+/* ── tooltips ────────────────────────────────────────────────────── */
+/* `data-tip` on anything: a small label under it after a short pause, quicker and
+   plainer than the browser's own title tooltip. */
+/* Zero specificity, so anything already positioned (the viewer's close button) keeps
+   its own position. */
+:where([data-tip]) { position: relative; }
+[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  z-index: 50;
+  transform: translate(-50%, -2px);
+  padding: 4px 8px;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  color: #fff;
+  background: var(--text);
+  border-radius: var(--r-md);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 100ms ease, transform 100ms ease;
+}
+[data-tip]:hover::after {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  transition-delay: 350ms;
+}
+/* Near the right edge, hang left so the label stays on screen. */
+.top-actions [data-tip]::after, .lightbox-close[data-tip]::after { left: auto; right: 0; transform: translateY(-2px); }
+.top-actions [data-tip]:hover::after, .lightbox-close[data-tip]:hover::after { transform: none; }
+/* Along the bottom of the screen, open upwards. */
+.pickbar [data-tip]::after, .lightbox-bar [data-tip]::after { top: auto; bottom: calc(100% + 6px); }
+.lightbox [data-tip]::after { color: var(--text); background: #fff; }
 
 /* ── link preview ────────────────────────────────────────────────── */
 .link-card {
@@ -498,13 +730,12 @@ mark {
 .card-foot {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 10px;
+  gap: 10px;
   margin-top: 12px;
   padding-top: 9px;
   border-top: 1px solid var(--border);
 }
-.metrics { display: flex; flex-wrap: wrap; gap: 12px; }
+.metrics { display: flex; gap: 12px; min-width: 0; overflow: hidden; }
 /* Counts are set in mono: they are figures to be compared, not words to be read, and
    a column of them lines up. */
 .metric {
@@ -517,7 +748,12 @@ mark {
   color: var(--text-3);
 }
 
-.card-tools { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.card-tools { display: flex; align-items: center; gap: 2px; flex: none; }
+/* Copy and delete live in the head, beside the date: in the footer they pushed
+   "Open on X" onto a line of its own whenever all four counts were present. */
+.card-head .card-tools { margin-left: auto; }
+.card-head .card-tools + .card-date { margin-left: 4px; }
+.card-foot .card-open { margin-left: auto; }
 
 /* Destructive and duplicate actions stay quiet until you are on the card; the way
    back to the post does not. */
@@ -604,6 +840,7 @@ mark {
 /* ── notice ──────────────────────────────────────────────────────── */
 .notice {
   position: fixed;
+  z-index: 300; /* above the image viewer and the pick bar */
   bottom: 18px;
   left: 50%;
   transform: translateX(-50%);
@@ -614,6 +851,8 @@ mark {
   border-radius: var(--r-pill);
   animation: rise 160ms ease-out;
 }
+/* Lifted clear of the pick bar when it is showing. */
+.notice.is-raised { bottom: 72px; }
 @keyframes rise {
   from { opacity: 0; transform: translate(-50%, 6px); }
   to { opacity: 1; transform: translate(-50%, 0); }

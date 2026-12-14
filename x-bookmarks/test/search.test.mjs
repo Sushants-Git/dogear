@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { coerce } from '../src/lib/store.js'
-import { index, parse, search, stats } from '../src/lib/search.js'
+import { index, parse, search, topAuthors } from '../src/lib/search.js'
 
 const post = (over) => ({
   id: '1700000000000000000', author: 'a', author_name: 'A',
@@ -66,15 +66,15 @@ test('date and likes filters', () => {
   assert.equal(find('min:500').total, 1)
 })
 
-test('an empty query lists everything newest-first', () => {
+test('an empty query lists everything in bookmark order', () => {
   const { results, total } = find('')
   assert.equal(total, 4)
-  assert.ok(results[0].ts >= results[1].ts)
+  assert.equal(results[0].id, '1500000000000000003')
 })
 
 test('sorts', () => {
   assert.equal(find('', 'likes').results[0].author, 'dan_abramov')
-  assert.equal(find('', 'oldest').results[0].author, 'swyx')
+  assert.equal(find('', 'newest').results.at(-1).author, 'swyx')
 })
 
 test('saved order follows X\'s sort_index, longest-then-lexicographic', () => {
@@ -91,13 +91,14 @@ test('terms come back for highlighting, filters stripped out', () => {
   assert.deepEqual(parse('has:media').terms, [])
 })
 
-test('stats summarise the library', () => {
-  const s = stats(ROWS)
-  assert.equal(s.total, 4)
-  assert.equal(s.authorCount, 3)
-  assert.equal(s.authors[0].author, 'swyx')
-  assert.equal(s.authors[0].count, 2)
-  assert.equal(s.withMedia, 2)
+test('top authors, most bookmarked first', () => {
+  const authors = topAuthors(ROWS)
+  assert.equal(authors.length, 3)
+  assert.deepEqual(authors[0], { author: 'swyx', count: 2 })
+})
+
+test('match falls back to bookmark order when there is nothing to match', () => {
+  assert.deepEqual(find('', 'relevance').results.map((r) => r.id), find('', 'saved').results.map((r) => r.id))
 })
 
 test('media mode keeps only posts with a photo or video, and still searches', () => {

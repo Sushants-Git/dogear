@@ -93,3 +93,7 @@ export const XIcon = ({ size = 16, ...rest }) => (
 export const PlayIcon = (p) => (
   <Icon {...p}><path d="M8 5.5v13l10.5-6.5z" /></Icon>
 )
+
+export const CheckIcon = (p) => (
+  <Icon {...p} strokeWidth={2.4}><path d="M5 12.5l4.5 4.5L19 7.5" /></Icon>
+)

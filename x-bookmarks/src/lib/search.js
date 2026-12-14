@@ -124,7 +124,6 @@ function bySaved(a, b) {
 const SORTS = {
   relevance: (a, b) => b.score - a.score || b.row.ts - a.row.ts,
   newest: (a, b) => b.row.ts - a.row.ts,
-  oldest: (a, b) => a.row.ts - b.row.ts,
   likes: (a, b) => (b.row.likes ?? 0) - (a.row.likes ?? 0) || b.row.ts - a.row.ts,
   saved: bySaved,
 }
@@ -136,7 +135,7 @@ const SORTS = {
  *
  * The feed renders progressively, so the cap is about memory, not paint time.
  */
-export function search(entries, { query = '', sort = 'relevance', media = false, limit = 1000 } = {}) {
+export function search(entries, { query = '', sort = 'saved', media = false, limit = 1000 } = {}) {
   const { filters, terms } = parse(query)
   const matchers = terms.map(matcher)
   const hits = []
@@ -159,27 +158,18 @@ export function search(entries, { query = '', sort = 'relevance', media = false,
     hits.push({ row: entry.row, score })
   }
 
-  // With no terms there is nothing to be relevant to, so fall back to newest.
-  const order = SORTS[terms.length ? sort : sort === 'relevance' ? 'newest' : sort] ?? SORTS.newest
+  // With no terms there is nothing to be relevant to, so fall back to bookmark order.
+  const order = SORTS[sort === 'relevance' && !terms.length ? 'saved' : sort] ?? SORTS.saved
   hits.sort(order)
 
   return { total: hits.length, terms, results: hits.slice(0, limit).map((h) => h.row) }
 }
 
-export function stats(rows) {
+/** Who you bookmark most, for the handle chips. */
+export function topAuthors(rows) {
   const byAuthor = new Map()
-  let withMedia = 0
-  let withLinks = 0
-
-  for (const row of rows) {
-    byAuthor.set(row.author, (byAuthor.get(row.author) ?? 0) + 1)
-    if (row.media.length) withMedia++
-    if (row.links.length) withLinks++
-  }
-
-  const authors = [...byAuthor.entries()]
+  for (const row of rows) byAuthor.set(row.author, (byAuthor.get(row.author) ?? 0) + 1)
+  return [...byAuthor.entries()]
     .map(([author, count]) => ({ author, count }))
     .sort((a, b) => b.count - a.count || a.author.localeCompare(b.author))
-
-  return { total: rows.length, authors, authorCount: authors.length, withMedia, withLinks }
 }

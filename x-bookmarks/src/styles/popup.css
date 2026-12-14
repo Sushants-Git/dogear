@@ -36,14 +36,27 @@ button { font: inherit; color: inherit; border: none; background: none; padding:
 }
 .popup-label { font-size: 12.5px; color: var(--text-3); }
 
+.popup-live {
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  align-self: center;
+  border-radius: 50%;
+  background: var(--text);
+  animation: popup-pulse 1.2s ease-in-out infinite;
+}
+@keyframes popup-pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .popup-live { animation: none; } }
+
 .popup-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   margin: 0 2px 2px;
-  min-height: 32px;
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.45;
   color: var(--text-2);
 }
-
 .btn {
   display: inline-flex;
   align-items: center;
@@ -78,22 +91,22 @@ button { font: inherit; color: inherit; border: none; background: none; padding:
 
 .popup-exports {
   display: flex;
-  gap: 6px;
-  margin-top: 2px;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
   padding-top: 10px;
   border-top: 1px solid var(--border);
 }
+.popup-exports-label { margin-right: auto; padding-left: 2px; font-size: 11.5px; color: var(--text-3); }
 .popup-export {
-  flex: 1;
-  height: 28px;
-  font-size: 11.5px;
-  font-weight: 500;
+  height: 24px;
+  padding: 0 9px;
+  font-family: var(--font-mono);
+  font-size: 11px;
   color: var(--text-2);
-  background: var(--sunken);
   border-radius: var(--r-md);
   transition: background 120ms ease, color 120ms ease;
 }
-.popup-export:hover:not(:disabled) { background: var(--mist); color: var(--text); }
-.popup-export:disabled { opacity: 0.4; cursor: default; }
+.popup-export:hover { background: var(--mist); color: var(--text); }
 
-.popup-hint { margin: 2px 0 0; font-size: 11px; color: var(--text-3); text-align: center; }
+.popup-hint { font-size: 11px; color: var(--text-3); }
