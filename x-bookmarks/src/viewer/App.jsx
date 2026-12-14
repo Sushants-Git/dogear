@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { TopBar } from '../components/TopBar.jsx'
 import { Feed } from '../components/Feed.jsx'
+import { MediaBoard } from '../components/MediaBoard.jsx'
 import { Welcome } from '../components/Welcome.jsx'
 import { importRows, loadRows, onRowsChanged, removeRow, rowsFrom } from '../lib/store.js'
 import { index, search, stats } from '../lib/search.js'
@@ -28,11 +29,20 @@ export function App() {
   const [scraping, setScraping] = useState(null)
   const [dragging, setDragging] = useState(false)
   const [notice, setNotice] = useState(null)
+  // 'posts' or 'media'. Remembered, because a board is something you come back to.
+  const [view, setView] = useState(() => (localStorage.getItem('xbe_view') === 'media' ? 'media' : 'posts'))
+
+  useEffect(() => {
+    localStorage.setItem('xbe_view', view)
+  }, [view])
 
   const searchRef = useRef(null)
   const fileRef = useRef(null)
 
-  const debounced = useDebounced(query)
+  // Debounced, then deferred: the field updates at once, and the work of drawing new
+  // results runs at low priority, so React drops it the moment you type again instead
+  // of finishing a render nobody will see.
+  const debounced = useDeferredValue(useDebounced(query))
 
   const flash = useCallback((message) => {
     setNotice(message)
@@ -67,9 +77,10 @@ export function App() {
 
   const entries = useMemo(() => index(rows ?? []), [rows])
   const { results, terms, total } = useMemo(
-    () => search(entries, { query: debounced, sort }),
-    [entries, debounced, sort]
+    () => search(entries, { query: debounced, sort, media: view === 'media' }),
+    [entries, debounced, sort, view]
   )
+  const resetKey = `${view}|${sort}|${debounced}`
   const summary = useMemo(() => stats(rows ?? []), [rows])
   const active = useMemo(() => results.find((r) => r.id === activeId) ?? null, [results, activeId])
   const searching = debounced.trim().length > 0
@@ -175,6 +186,22 @@ export function App() {
     flash('Exported as JSON.')
   }, [rows, flash])
 
+  const onRemove = useCallback(
+    async (id) => {
+      // Hand the selection to the neighbour before the row goes. Otherwise the rule
+      // above — selection follows the results — finds the active row missing and
+      // re-points it at results[0], and the feed scrolls to the top. Fine when a
+      // search changed what is on screen; maddening when you deleted one card out
+      // of a thousand and lost your place.
+      const at = results.findIndex((r) => r.id === id)
+      if (at !== -1) setActiveId(results[at + 1]?.id ?? results[at - 1]?.id ?? null)
+
+      await removeRow(id)
+      setRows(await loadRows())
+    },
+    [results]
+  )
+
   if (rows === null) return <div className="boot" />
 
   const picker = (
@@ -208,6 +235,8 @@ export function App() {
         onQuery={setQuery}
         sort={sort}
         onSort={setSort}
+        view={view}
+        onView={setView}
         total={total}
         searching={searching}
         authors={summary.authors}
@@ -219,25 +248,19 @@ export function App() {
         onExport={onExport}
         searchRef={searchRef}
       />
-      <Feed
-        results={results}
-        terms={terms}
-        activeId={activeId}
-        previews={previews}
-        onSelect={setActiveId}
-        onRemove={async (id) => {
-          // Hand the selection to the neighbour before the row goes. Otherwise the rule
-          // above — selection follows the results — finds the active row missing and
-          // re-points it at results[0], and the feed scrolls to the top. Fine when a
-          // search changed what is on screen; maddening when you deleted one card out
-          // of a thousand and lost your place.
-          const at = results.findIndex((r) => r.id === id)
-          if (at !== -1) setActiveId(results[at + 1]?.id ?? results[at - 1]?.id ?? null)
-
-          await removeRow(id)
-          setRows(await loadRows())
-        }}
-      />
+      {view === 'media' ? (
+        <MediaBoard results={results} activeId={activeId} onSelect={setActiveId} resetKey={resetKey} />
+      ) : (
+        <Feed
+          results={results}
+          terms={terms}
+          activeId={activeId}
+          previews={previews}
+          onSelect={setActiveId}
+          onRemove={onRemove}
+          resetKey={resetKey}
+        />
+      )}
       {picker}
       {notice && <div className="notice">{notice}</div>}
     </div>

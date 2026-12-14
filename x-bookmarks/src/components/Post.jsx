@@ -33,9 +33,18 @@ function Media({ media }) {
     <div className={`media media-${Math.min(alive.length, 4)}`}>
       {media.map((m, i) =>
         dead.has(i) ? null : m.type === 'photo' ? (
-          <img key={i} src={m.url} alt="" loading="lazy" onError={() => kill(i)} />
+          <img key={i} src={m.url} alt={m.alt || ''} loading="lazy" decoding="async" onError={() => kill(i)} />
         ) : (
-          <video key={i} src={m.url} controls preload="metadata" onError={() => kill(i)} />
+          // With a poster there is nothing to gain from fetching the file before you
+          // press play; dozens of videos each pulling metadata was a stutter of its own.
+          <video
+            key={i}
+            src={m.url}
+            poster={m.poster || undefined}
+            controls
+            preload={m.poster ? 'none' : 'metadata'}
+            onError={() => kill(i)}
+          />
         )
       )}
     </div>

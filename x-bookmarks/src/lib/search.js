@@ -83,10 +83,16 @@ const ESCAPE = /[.*+?^${}()|[\]\\]/g
 /**
  * A hit anywhere counts, but not equally: who wrote it is a stronger signal than a
  * word buried in the body, and a whole-word hit beats a fragment of a longer word.
+ *
+ * The whole-word pattern is built once per term per search, not once per row: with a
+ * few thousand rows that was thousands of RegExp compiles a keystroke.
  */
-function scoreTerm(entry, term) {
+function matcher(term) {
+  return { term, boundary: new RegExp(`(^|[^a-z0-9])${term.replace(ESCAPE, '\\$&')}`, 'i') }
+}
+
+function scoreTerm(entry, { term, boundary }) {
   let score = 0
-  const boundary = new RegExp(`(^|[^a-z0-9])${term.replace(ESCAPE, '\\$&')}`, 'i')
 
   if (entry.author === term) score += 12
   else if (entry.author.includes(term)) score += 6
@@ -123,17 +129,26 @@ const SORTS = {
   saved: bySaved,
 }
 
-export function search(entries, { query = '', sort = 'relevance', limit = 300 } = {}) {
+/**
+ * `media` keeps only posts with a photo or video, for the board. It is a separate
+ * switch rather than `has:media` written into the query so the mode survives you
+ * clearing the search field.
+ *
+ * The feed renders progressively, so the cap is about memory, not paint time.
+ */
+export function search(entries, { query = '', sort = 'relevance', media = false, limit = 1000 } = {}) {
   const { filters, terms } = parse(query)
+  const matchers = terms.map(matcher)
   const hits = []
 
   for (const entry of entries) {
+    if (media && !entry.row.media.length) continue
     if (!passesFilters(entry, filters)) continue
 
     let score = 0
     let matchedAll = true
-    for (const term of terms) {
-      const s = scoreTerm(entry, term)
+    for (const m of matchers) {
+      const s = scoreTerm(entry, m)
       if (s === 0) {
         matchedAll = false
         break
