@@ -9,8 +9,13 @@ const SORTS = [
   { id: 'likes', label: 'Top' },
 ]
 
+const VIEWS = [
+  { id: 'posts', label: 'Posts', title: 'Every bookmark, as cards' },
+  { id: 'media', label: 'Media', title: 'Only photos and videos, as a board' },
+]
+
 function TopBarInner({
-  query, onQuery, sort, onSort, total, searching, authors, scraping,
+  query, onQuery, sort, onSort, view, onView, total, searching, authors, scraping,
   previews, onTogglePreviews, onScrape, onImport, onExport, searchRef,
 }) {
   return (
@@ -37,6 +42,22 @@ function TopBarInner({
         </div>
 
         <div className="top-row">
+          <div className="segmented" role="group" aria-label="View">
+            {VIEWS.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                className={`segment${view === v.id ? ' is-on' : ''}`}
+                onClick={() => onView(v.id)}
+                title={v.title}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
+
+          <span className="top-sep" aria-hidden="true" />
+
           <div className="segmented">
             {SORTS.map((s) => (
               <button
@@ -51,7 +72,7 @@ function TopBarInner({
           </div>
 
           <span className="count">
-            {total.toLocaleString()} {searching ? 'found' : 'bookmarks'}
+            {total.toLocaleString()} {searching ? 'found' : view === 'media' ? 'with media' : 'bookmarks'}
           </span>
 
           {/* Live, because the scraper writes to the same store this page reads. */}

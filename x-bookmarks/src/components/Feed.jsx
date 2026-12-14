@@ -1,13 +1,16 @@
-import { useEffect, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef } from 'react'
 import { Post } from './Post.jsx'
+import { useProgressive } from '../lib/useProgressive.js'
 
 /**
- * A plain list. Search already caps what comes back at a few hundred rows, and
- * virtualised cards cannot scroll into view or hold focus normally — both of which
- * the arrow keys need.
+ * A plain list, drawn a page at a time (see useProgressive). Not virtualised:
+ * virtualised cards cannot scroll into view or hold focus normally — both of which the
+ * arrow keys need — and cards once drawn stay drawn.
  */
-export function Feed({ results, terms, activeId, previews, onSelect, onRemove, scrollRef }) {
+function FeedInner({ results, terms, activeId, previews, onSelect, onRemove, scrollRef, resetKey }) {
   const activeRef = useRef(null)
+  const activeIndex = useMemo(() => results.findIndex((r) => r.id === activeId), [results, activeId])
+  const [limit, sentinelRef] = useProgressive(results.length, resetKey, activeIndex)
 
   useEffect(() => {
     activeRef.current?.scrollIntoView({ block: 'nearest' })
@@ -28,7 +31,7 @@ export function Feed({ results, terms, activeId, previews, onSelect, onRemove, s
   return (
     <div className="feed" ref={scrollRef}>
       <div className="feed-inner">
-        {results.map((row) => (
+        {results.slice(0, limit).map((row) => (
           <Post
             key={row.id}
             row={row}
@@ -41,6 +44,9 @@ export function Feed({ results, terms, activeId, previews, onSelect, onRemove, s
           />
         ))}
       </div>
+      {limit < results.length && <div ref={sentinelRef} className="feed-sentinel" />}
     </div>
   )
 }
+
+export const Feed = memo(FeedInner)

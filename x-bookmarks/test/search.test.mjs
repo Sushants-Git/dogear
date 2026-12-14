@@ -99,3 +99,10 @@ test('stats summarise the library', () => {
   assert.equal(s.authors[0].count, 2)
   assert.equal(s.withMedia, 2)
 })
+
+test('media mode keeps only posts with a photo or video, and still searches', () => {
+  const all = search(entries, { media: true })
+  assert.deepEqual(all.results.map((r) => r.author).sort(), ['dan_abramov', 'rauchg'])
+  assert.equal(search(entries, { query: 'video', media: true }).total, 1)
+  assert.equal(search(entries, { query: 'design', media: true }).total, 0)
+})
