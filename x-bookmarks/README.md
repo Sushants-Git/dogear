@@ -95,7 +95,8 @@ network, and an image X later takes down still shows. Videos stream from X each 
 static/          copied verbatim into the build — they import nothing
   manifest.json
   inject.js        the network tap, in the page's own JS context
-  content.js       parses timelines, drives the auto-scroll, writes the library
+  posts.js         shared post normalization and timeline parsing
+  content.js       drives bookmark auto-scroll and writes the library
   background.js    link previews: fetch, parse, shrink, cache
   og.js            Open Graph parsing, kept apart so it can be tested
 src/
