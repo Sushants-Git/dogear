@@ -53,12 +53,23 @@ export function Lightbox({ items, start, onClose, onNotice }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [items, at, onClose])
 
-  // Nothing behind it should scroll while it is open.
+  /*
+   * Nothing behind it should scroll while it is open. Not by hiding overflow: that
+   * takes the scrollbar away, Chrome does not keep its gutter, and the centred board
+   * slides sideways by half a scrollbar. Wheel, touch and the scrolling keys are
+   * stopped instead, so the scrollbar stays put and so does everything under it.
+   */
   useEffect(() => {
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    const stop = (e) => e.preventDefault()
+    const keys = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown'])
+    const onKey = (e) => keys.has(e.key) && e.preventDefault()
+    window.addEventListener('wheel', stop, { passive: false })
+    window.addEventListener('touchmove', stop, { passive: false })
+    window.addEventListener('keydown', onKey)
     return () => {
-      document.body.style.overflow = prev
+      window.removeEventListener('wheel', stop)
+      window.removeEventListener('touchmove', stop)
+      window.removeEventListener('keydown', onKey)
     }
   }, [])
 

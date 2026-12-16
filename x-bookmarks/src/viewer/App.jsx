@@ -4,7 +4,7 @@ import { Feed } from '../components/Feed.jsx'
 import { MediaBoard, tilesOf } from '../components/MediaBoard.jsx'
 import { PickBar } from '../components/PickBar.jsx'
 import { neighbour, reveal } from '../lib/spatialNav.js'
-import { copyImages, downloadImages } from '../lib/imageActions.js'
+import { copyImage, copyImages, downloadImages } from '../lib/imageActions.js'
 import { Lightbox } from '../components/Lightbox.jsx'
 import { Welcome } from '../components/Welcome.jsx'
 import { importRows, loadRows, onRowsChanged, removeRow, rowsFrom } from '../lib/store.js'
@@ -157,6 +157,17 @@ export function App() {
     [picked, rowsById]
   )
 
+  /*
+   * One picked photo goes on the clipboard as the image itself, so it pastes anywhere.
+   * Several go as HTML (the clipboard holds one image at most), which pastes as images
+   * into Docs, Notion and Figma.
+   */
+  const copyPicked = useCallback(() => {
+    const only = pickedTiles.length === 1 && pickedTiles[0].media.type === 'photo'
+    if (only) return copyImage(pickedTiles[0].media.url)
+    return copyImages(pickedTiles.map((t) => (t.media.type === 'photo' ? t.media.url : t.row.url)))
+  }, [pickedTiles])
+
   // Pick, unpick (`on` false) or toggle (`on` left out) a set of tiles.
   const pick = useCallback((keys, on) => {
     setPicked((prev) => {
@@ -259,6 +270,16 @@ export function App() {
         enlargeActive()
       } else if (event.key === 'x' && !typing && view === 'media' && activeKey) {
         pick([activeKey])
+      } else if (
+        event.key === 'c' && (event.metaKey || event.ctrlKey) && !typing && view === 'media' &&
+        picked.size && !window.getSelection()?.toString()
+      ) {
+        event.preventDefault()
+        const n = picked.size
+        copyPicked().then(
+          () => flash(n === 1 ? 'Copied the image.' : `Copied ${n} images.`),
+          () => flash('Could not copy those images.')
+        )
       } else if (event.key === 'a' && (event.metaKey || event.ctrlKey) && !typing && view === 'media') {
         // Everything drawn so far, which is everything you have scrolled past.
         event.preventDefault()
@@ -273,7 +294,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [active, activeKey, move, lightbox, enlargeActive, pick, picked, view])
+  }, [active, activeKey, move, lightbox, enlargeActive, pick, picked, view, copyPicked, flash])
 
   const onExport = useCallback(() => {
     if (!rows?.length) return flash('Nothing to export yet.')
@@ -372,9 +393,7 @@ export function App() {
         <PickBar
           tiles={pickedTiles}
           onClear={() => setPicked(new Set())}
-          onCopy={() =>
-            copyImages(pickedTiles.map((t) => (t.media.type === 'photo' ? t.media.url : t.row.url)))
-          }
+          onCopy={copyPicked}
           onDownload={() => {
             const photos = pickedTiles.filter((t) => t.media.type === 'photo')
             if (photos.length < pickedTiles.length) flash('Videos are skipped; saving the photos.')
