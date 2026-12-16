@@ -37,6 +37,8 @@ const Tile = memo(function Tile({ tile, active, picked, onSelect, ctl }) {
       }}
       onPointerLeave={isVideo ? pause : undefined}
       onClick={() => ctl.click(tile)}
+      // On a Mac, Ctrl-click is a right click. Here it picks, so no menu on top of it.
+      onContextMenu={(e) => e.ctrlKey && e.preventDefault()}
     >
       {isVideo ? (
         <CachedVideo
@@ -224,6 +226,9 @@ function usePicking(tiles, picked, onPick, onEnlarge) {
           window.removeEventListener('pointermove', move)
           cancelAnimationFrame(frame)
           if (box) {
+            // Hits are counted once a frame; a quick drag can end before the first one,
+            // so count where it ended before taking the box away.
+            update()
             box.remove()
             document.documentElement.classList.remove('is-marquee')
             disarmSoon()

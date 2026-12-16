@@ -32,7 +32,7 @@ export function PickBar({ tiles, onCopy, onDownload, onCopyColour, onClear }) {
           type="button"
           className="pickbar-btn"
           onClick={run('copy', onCopy)}
-          data-tip="Pastes as images in Docs, Notion, Figma"
+          data-tip="⌘C · pastes as images in Docs, Notion, Figma"
         >
           {done === 'copy' ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
           {done === 'copy' ? 'Copied' : done === 'failed' ? 'Failed' : 'Copy'}
