@@ -21,15 +21,11 @@ function TopBarInner({
   previews, onTogglePreviews, onScrape, onImport, onExport, searchRef,
 }) {
   // The chips keep their order when one is clicked, so the one under the pointer is
-  // still the one under the pointer. Only a handle that is filtered on but not in the
-  // row (typed by hand, or past the top handles) is added, at the front.
+  // still the one under the pointer. Only the top handles get a chip; a `from:` for
+  // anyone else is just text in the query.
   const chips = useMemo(() => {
     const on = new Set(fromAuthors(query))
-    const row = authors.slice(0, 14)
-    const shown = new Set(row.map((a) => a.author.toLowerCase()))
-    const counts = new Map(authors.map((a) => [a.author.toLowerCase(), a]))
-    const extra = [...on].filter((h) => !shown.has(h)).map((h) => counts.get(h) ?? { author: h, count: null })
-    return [...extra, ...row].map((a) => ({ ...a, on: on.has(a.author.toLowerCase()) }))
+    return authors.slice(0, 14).map((a) => ({ ...a, on: on.has(a.author.toLowerCase()) }))
   }, [authors, query])
 
   return (
@@ -135,7 +131,7 @@ function TopBarInner({
                 onClick={() => onQuery(toggleFrom(query, a.author))}
               >
                 @{a.author}
-                {a.count != null && <span className="chip-count">{a.count}</span>}
+                <span className="chip-count">{a.count}</span>
               </button>
             ))}
           </div>
