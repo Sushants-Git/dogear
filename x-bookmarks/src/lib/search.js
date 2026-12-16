@@ -173,3 +173,22 @@ export function topAuthors(rows) {
     .map(([author, count]) => ({ author, count }))
     .sort((a, b) => b.count - a.count || a.author.localeCompare(b.author))
 }
+
+/** The handles a query is filtered to, lowercased: what the chips show as selected. */
+export function fromAuthors(query) {
+  return parse(query).filters.from
+}
+
+/**
+ * A chip click: add `from:author` to the query, or take it out if it is there. The
+ * rest of the query stays, so a chip narrows a search rather than replacing it, and
+ * several chips together mean any of those accounts.
+ */
+export function toggleFrom(query, author) {
+  const q = String(query || '')
+  const handle = author.replace(/^@/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const token = new RegExp(`(^|\\s)from\\s*:\\s*"?@?${handle}"?(?=\\s|$)`, 'gi')
+  if (token.test(q)) return q.replace(token, ' ').replace(/\s{2,}/g, ' ').trim()
+  const base = q.trim()
+  return `${base ? `${base} ` : ''}from:${author}`
+}

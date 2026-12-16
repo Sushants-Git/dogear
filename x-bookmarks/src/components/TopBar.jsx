@@ -1,4 +1,5 @@
-import { memo } from 'react'
+import { memo, useMemo } from 'react'
+import { fromAuthors, toggleFrom } from '../lib/search.js'
 import { SearchIcon, CloseIcon, ImportIcon, DownloadIcon, MediaIcon, RefreshIcon } from './Icons.jsx'
 
 // Match only means something with a query, so it only shows up with one — last, so
@@ -19,6 +20,18 @@ function TopBarInner({
   query, onQuery, sort, onSort, view, onView, total, searching, authors, scraping,
   previews, onTogglePreviews, onScrape, onImport, onExport, searchRef,
 }) {
+  // The chips keep their order when one is clicked, so the one under the pointer is
+  // still the one under the pointer. Only a handle that is filtered on but not in the
+  // row (typed by hand, or past the top handles) is added, at the front.
+  const chips = useMemo(() => {
+    const on = new Set(fromAuthors(query))
+    const row = authors.slice(0, 14)
+    const shown = new Set(row.map((a) => a.author.toLowerCase()))
+    const counts = new Map(authors.map((a) => [a.author.toLowerCase(), a]))
+    const extra = [...on].filter((h) => !shown.has(h)).map((h) => counts.get(h) ?? { author: h, count: null })
+    return [...extra, ...row].map((a) => ({ ...a, on: on.has(a.author.toLowerCase()) }))
+  }, [authors, query])
+
   return (
     <header className="top">
       <div className="top-inner">
@@ -107,20 +120,22 @@ function TopBarInner({
           </span>
         </div>
 
-        {/* The handles are the filter UI: one click writes `from:` into the query, so
-            every way of narrowing the feed lives in the same one field. Always shown,
-            so the header keeps its height as you type. */}
-        {authors.length > 0 && (
+        {/* The handles are the filter UI: a click adds `from:` to the query and a
+            second click takes it out, so every way of narrowing the feed still lives
+            in the one field, and a chip shows as on whenever its `from:` is there,
+            typed or clicked. Always shown, so the header keeps its height. */}
+        {chips.length > 0 && (
           <div className="chips">
-            {authors.slice(0, 14).map((a) => (
+            {chips.map((a) => (
               <button
                 key={a.author}
                 type="button"
-                className="chip"
-                onClick={() => onQuery(`from:${a.author} `)}
+                className={`chip${a.on ? ' is-on' : ''}`}
+                aria-pressed={a.on}
+                onClick={() => onQuery(toggleFrom(query, a.author))}
               >
                 @{a.author}
-                <span className="chip-count">{a.count}</span>
+                {a.count != null && <span className="chip-count">{a.count}</span>}
               </button>
             ))}
           </div>
