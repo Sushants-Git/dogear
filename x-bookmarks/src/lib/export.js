@@ -66,3 +66,26 @@ export function exportRows(rows, format) {
   if (format === 'md') return download(`x-bookmarks-${stamp}.md`, toMarkdown(sorted), 'text/markdown')
   return download(`x-bookmarks-${stamp}.json`, JSON.stringify(sorted, null, 2), 'application/json')
 }
+
+/** A stable, versioned website feed. Media URLs point to X's CDN. */
+export function profileFeed(handle, rows) {
+  return {
+    schema_version: 1,
+    exported_at: new Date().toISOString(),
+    account: { handle, url: `https://x.com/${handle}` },
+    posts: [...rows].sort((a, b) => {
+      const x = BigInt(a.id), y = BigInt(b.id)
+      return x > y ? -1 : x < y ? 1 : 0
+    }).map(row => ({
+      ...row,
+      images: (row.media || []).filter(m => m.type === 'photo').map(m => ({
+        url: m.url, alt: m.alt || '', width: m.width ?? null, height: m.height ?? null,
+      })),
+    })),
+  }
+}
+
+export function exportProfile(handle, rows) {
+  return download(`x-posts-${handle}-${new Date().toISOString().slice(0, 10)}.json`,
+    JSON.stringify(profileFeed(handle, rows), null, 2), 'application/json')
+}

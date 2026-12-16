@@ -189,15 +189,15 @@ const BOOKMARK_TABS = [
 
 const bookmarksTab = async () => (await chrome.tabs.query({ url: BOOKMARK_TABS }))[0] ?? null
 
-const loaded = (tabId) =>
-  new Promise((resolve) => {
-    const onUpdated = (id, info) => {
-      if (id !== tabId || info.status !== 'complete') return
-      chrome.tabs.onUpdated.removeListener(onUpdated)
-      resolve()
-    }
-    chrome.tabs.onUpdated.addListener(onUpdated)
-  })
+const loaded = async (tabId) => {
+  const deadline = Date.now() + 30_000
+  while (Date.now() < deadline) {
+    const tab = await chrome.tabs.get(tabId)
+    if (tab.status === 'complete') return
+    await new Promise(resolve => setTimeout(resolve, 150))
+  }
+  throw new Error('X took too long to load. Try again.')
+}
 
 /**
  * `content.js` attaches at document_start and nowhere else, so a tab that was open
@@ -205,12 +205,12 @@ const loaded = (tabId) =>
  * message to it fails. Reload the tab and say it again, rather than swallowing the
  * failure and leaving a button that quietly does nothing.
  */
-async function tell(tabId, type) {
-  const first = await chrome.tabs.sendMessage(tabId, { type }).catch(() => null)
+async function tell(tabId, type, extra = {}) {
+  const first = await chrome.tabs.sendMessage(tabId, { type, ...extra }).catch(() => null)
   if (first) return first
   await chrome.tabs.reload(tabId)
   await loaded(tabId)
-  return chrome.tabs.sendMessage(tabId, { type }).catch(() => null)
+  return chrome.tabs.sendMessage(tabId, { type, ...extra }).catch(() => null)
 }
 
 async function startScrape() {
@@ -231,7 +231,29 @@ async function stopScrape() {
   return chrome.tabs.sendMessage(tab.id, { type: 'stop' }).catch(() => null)
 }
 
+async function startProfileScrape(handle) {
+  if (!/^[a-zA-Z0-9_]{1,15}$/.test(handle || '')) throw new Error('Enter a valid X handle.')
+  handle = handle.toLowerCase()
+  await chrome.storage.local.set({ xbe_profile_handle: handle, xbe_profile_error: null })
+  const urls = [`https://x.com/${handle}`, `https://x.com/${handle}/`, `https://twitter.com/${handle}`, `https://twitter.com/${handle}/`]
+  const [existing] = await chrome.tabs.query({ url: urls })
+  const tab = existing
+    ? await chrome.tabs.update(existing.id, { active: true })
+    : await chrome.tabs.create({ url: `https://x.com/${handle}` })
+  await loaded(tab.id)
+  const res = await tell(tab.id, 'startProfile', { handle })
+  if (!res?.ok) throw new Error('Could not start. Reload the X profile and try again.')
+  return res
+}
+
 chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
+  if (msg?.type === 'scrapeProfile') {
+    startProfileScrape(msg.handle).then(respond, async error => {
+      await chrome.storage.local.set({ xbe_profile_error: error.message })
+      respond({ ok: false, error: error.message })
+    })
+    return true
+  }
   if (msg?.type === 'scrape') {
     startScrape().then((res) => respond(res ?? { ok: false }), () => respond({ ok: false }))
     return true
