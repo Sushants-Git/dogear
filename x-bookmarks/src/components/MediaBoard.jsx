@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CheckIcon, ExternalIcon, PlayIcon } from './Icons.jsx'
 import { CachedImg, CachedVideo } from './CachedImg.jsx'
 import { openUrl } from '../lib/browser.js'
@@ -7,12 +7,23 @@ import { layout, ratioOf, useColumns } from '../lib/masonry.js'
 
 const MIN_COLUMN = 220
 const GAP = 10
+const RETRIES = 2
 
 const Tile = memo(function Tile({ tile, active, picked, onSelect, ctl }) {
   const { row, media } = tile
   const [dead, setDead] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+  // A failed image gets a couple more goes before its tile is dropped: on a flaky
+  // connection most failures are the network, not the image.
+  const [attempt, setAttempt] = useState(0)
   const videoRef = useRef(null)
   const isVideo = media.type !== 'photo'
+  const onLoad = useCallback(() => setLoaded(true), [])
+
+  const onError = () => {
+    if (attempt >= RETRIES) return setDead(true)
+    setTimeout(() => setAttempt((n) => n + 1), 1000 * (attempt + 1))
+  }
 
   if (dead) return null
 
@@ -25,7 +36,7 @@ const Tile = memo(function Tile({ tile, active, picked, onSelect, ctl }) {
     <figure
       data-nav={tile.key}
       data-order={tile.order}
-      className={`tile${active ? ' is-active' : ''}${picked ? ' is-picked' : ''}`}
+      className={`tile${active ? ' is-active' : ''}${picked ? ' is-picked' : ''}${loaded ? '' : ' is-loading'}`}
       style={{ aspectRatio: `1 / ${ratioOf(media)}` }}
       onPointerDown={(e) => {
         onSelect(tile.key)
@@ -42,17 +53,26 @@ const Tile = memo(function Tile({ tile, active, picked, onSelect, ctl }) {
     >
       {isVideo ? (
         <CachedVideo
+          key={attempt}
           ref={videoRef}
+          onPosterReady={onLoad}
           src={media.url}
           poster={media.poster || undefined}
           preload={media.poster ? 'none' : 'metadata'}
           muted
           loop
           playsInline
-          onError={() => setDead(true)}
+          onError={onError}
         />
       ) : (
-        <CachedImg src={media.url} alt={media.alt || ''} draggable={false} onError={() => setDead(true)} />
+        <CachedImg
+          key={attempt}
+          src={media.url}
+          alt={media.alt || ''}
+          draggable={false}
+          onLoad={onLoad}
+          onError={onError}
+        />
       )}
 
       <span className="tile-check" data-check aria-hidden="true">

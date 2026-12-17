@@ -384,6 +384,23 @@ mark {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition: opacity 0.25s ease-out;
+}
+
+/* Still on its way: a soft sweep across the tile, and the image fades in once it lands. */
+.tile.is-loading img, .tile.is-loading video { opacity: 0; }
+.tile.is-loading::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.45) 50%, transparent 70%);
+  background-size: 200% 100%;
+  animation: tile-sweep 1.4s ease-in-out infinite;
+}
+@keyframes tile-sweep {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
 }
 .is-keyboard .tile.is-active { outline: 2px solid var(--text); outline-offset: 3px; }
 
@@ -560,6 +577,8 @@ mark {
 
 @media (prefers-reduced-motion: reduce) {
   .tile-caption { transition: none; }
+  .tile img, .tile video { transition: none; }
+  .tile.is-loading::before { animation: none; background: rgb(255 255 255 / 0.2); }
   .lightbox { animation: none; }
   .pickbar { animation: none; }
   [data-tip]::after, .swatch { transition: none; }
